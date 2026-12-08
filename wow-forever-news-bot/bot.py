@@ -52,8 +52,9 @@ def post(webhook, a):
 
 def main():
     load_env()
-    webhook = os.environ.get("DISCORD_WEBHOOK_URL")
-    if not webhook:
+    # kilka kanałów: URL-e webhooków oddzielone przecinkami
+    webhooks = [w.strip() for w in os.environ.get("DISCORD_WEBHOOK_URL", "").split(",") if w.strip()]
+    if not webhooks:
         sys.exit("Brak DISCORD_WEBHOOK_URL w .env")
     feed = os.environ.get("FEED_URL", "https://www.wowhead.com/news/rss/all")
     keywords = [k.strip().lower() for k in os.environ.get("KEYWORDS", "forever").split(",") if k.strip()]
@@ -68,9 +69,13 @@ def main():
         if not first_run:
             for a in reversed(new):  # od najstarszych
                 if any(k in (a["title"] + " " + a["desc"]).lower() for k in keywords):
-                    post(webhook, a)
-                    print("Wysłano:", a["title"])
-                    time.sleep(1)
+                    for i, w in enumerate(webhooks, 1):
+                        try:
+                            post(w, a)
+                            print(f"Wysłano (kanał {i}):", a["title"])
+                        except Exception as e:  # jeden zepsuty webhook nie blokuje reszty
+                            print(f"Błąd wysyłki (kanał {i}):", e)
+                        time.sleep(1)
         seen |= {a["id"] for a in items}
         STATE.write_text(json.dumps(sorted(seen)))
         if not interval:
